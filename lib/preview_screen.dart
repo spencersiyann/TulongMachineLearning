@@ -1,9 +1,7 @@
 import 'dart:io';
-import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_spinkit/flutter_spinkit.dart';
 import 'severity_engine.dart';
-import 'models.dart';
 
 class PreviewScreen extends StatefulWidget {
   final String imagePath;
@@ -18,6 +16,8 @@ class _PreviewScreenState extends State<PreviewScreen> {
   bool _isAnalyzing = false;
   String? _status;
   double? _confidence;
+  String? _disasterType;
+  double? _typeConfidence;
   String? _error;
   final SeverityEngine _severityEngine = RuleBasedSeverityEngine();
 
@@ -27,6 +27,8 @@ class _PreviewScreenState extends State<PreviewScreen> {
       _error = null;
       _status = null;
       _confidence = null;
+      _disasterType = null;
+      _typeConfidence = null;
     });
 
     try {
@@ -42,13 +44,33 @@ class _PreviewScreenState extends State<PreviewScreen> {
           _isAnalyzing = false;
           _status = result.severityStatus;
           _confidence = result.severityConfidence;
+          _disasterType = result.disasterType;
+          _typeConfidence = result.typeConfidence;
         });
       }
     } catch (e) {
       if (mounted) {
         setState(() {
           _isAnalyzing = false;
-          _error = 'Error analyzing image: ${e.toString()}';
+          // Clean error message - remove HTML tags and long stack traces
+          String errorMsg = e.toString();
+          
+          // Remove common prefixes
+          if (errorMsg.startsWith('Exception: ')) {
+            errorMsg = errorMsg.substring(11);
+          }
+          
+          // Remove HTML content if present
+          if (errorMsg.contains('<html>') || errorMsg.contains('<!DOCTYPE')) {
+            errorMsg = 'Server error. Please check your internet connection and try again.';
+          }
+          
+          // Limit error message length
+          if (errorMsg.length > 200) {
+            errorMsg = errorMsg.substring(0, 200) + '...';
+          }
+          
+          _error = errorMsg;
         });
       }
     }
@@ -62,8 +84,40 @@ class _PreviewScreenState extends State<PreviewScreen> {
         return Colors.orange;
       case 'LOW':
         return Colors.green;
+      case 'NONE':
+        return Colors.blue;
       default:
         return Colors.grey;
+    }
+  }
+
+  IconData _getDisasterIcon(String disasterType) {
+    switch (disasterType.toLowerCase()) {
+      case 'wildfire':
+        return Icons.local_fire_department;
+      case 'flood':
+        return Icons.water_drop;
+      case 'earthquake':
+        return Icons.landscape;
+      case 'cyclone':
+        return Icons.storm;
+      default:
+        return Icons.warning;
+    }
+  }
+
+  String _getDisasterDisplayName(String disasterType) {
+    switch (disasterType.toLowerCase()) {
+      case 'wildfire':
+        return 'Wildfire';
+      case 'flood':
+        return 'Flood';
+      case 'earthquake':
+        return 'Earthquake';
+      case 'cyclone':
+        return 'Cyclone';
+      default:
+        return disasterType;
     }
   }
 
@@ -196,92 +250,172 @@ class _PreviewScreenState extends State<PreviewScreen> {
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                               color: Colors.red.shade700,
                             ),
+                        maxLines: 4,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 16),
+                      ElevatedButton.icon(
+                        onPressed: _analyzeImage,
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('Try Again'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.red.shade700,
+                          foregroundColor: Colors.white,
+                        ),
                       ),
                     ],
                   ),
                 ),
               ),
 
-            // Results Display
+            // Results Display - Only Disaster Type and Status
             if (_status != null && !_isAnalyzing)
               Padding(
                 padding: const EdgeInsets.all(16.0),
                 child: Column(
                   children: [
-                    // Status Badge
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 32,
-                        vertical: 24,
-                      ),
-                      decoration: BoxDecoration(
-                        color: _getStatusColor(_status).withOpacity(0.1),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                          color: _getStatusColor(_status),
-                          width: 3,
+                    // Show "No Disaster Detected" for NONE status
+                    if (_status == 'NONE')
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 32,
+                          vertical: 32,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.blue.shade50,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: Colors.blue,
+                            width: 3,
+                          ),
+                        ),
+                        child: Column(
+                          children: [
+                            Icon(
+                              Icons.check_circle_outline,
+                              color: Colors.blue,
+                              size: 64,
+                            ),
+                            const SizedBox(height: 16),
+                            Text(
+                              'No Disaster Detected',
+                              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.blue,
+                                  ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              'This appears to be a normal photo.\nNo disaster indicators found.',
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                    color: Colors.blue.shade700,
+                                  ),
+                            ),
+                          ],
                         ),
                       ),
-                      child: Column(
-                        children: [
-                          Text(
-                            'Severity Status',
-                            style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                                ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            _status!,
-                            style: Theme.of(context).textTheme.displayMedium?.copyWith(
-                                  fontWeight: FontWeight.bold,
-                                  color: _getStatusColor(_status),
-                                ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-
-                    // Confidence Display
-                    Container(
-                      padding: const EdgeInsets.all(20),
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            Icons.psychology,
+                    
+                    // Show disaster type and severity for actual disasters
+                    if (_status != 'NONE') ...[
+                      // Disaster Type Badge
+                      if (_disasterType != null && _disasterType != 'unknown' && _disasterType != 'none')
+                        Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 24,
+                          vertical: 20,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Theme.of(context).colorScheme.primaryContainer,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
                             color: Theme.of(context).colorScheme.primary,
+                            width: 2,
                           ),
-                          const SizedBox(width: 12),
-                          Text(
-                            'Confidence: ',
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                          Text(
-                            '${(_confidence! * 100).toStringAsFixed(1)}%',
-                            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                                  fontWeight: FontWeight.bold,
-                                  color: Theme.of(context).colorScheme.primary,
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              _getDisasterIcon(_disasterType!),
+                              color: Theme.of(context).colorScheme.primary,
+                              size: 32,
+                            ),
+                            const SizedBox(width: 16),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Disaster Type',
+                                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                      ),
                                 ),
-                          ),
-                        ],
+                                const SizedBox(height: 4),
+                                    Text(
+                                      _getDisasterDisplayName(_disasterType!),
+                                      style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                                            fontWeight: FontWeight.bold,
+                                            color: Theme.of(context).colorScheme.primary,
+                                          ),
+                                    ),
+                              ],
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 24),
+                      if (_disasterType != null && _disasterType != 'unknown' && _disasterType != 'none')
+                        const SizedBox(height: 24),
+                      
+                      // Severity Status Badge
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 32,
+                          vertical: 28,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _getStatusColor(_status).withOpacity(0.15),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: _getStatusColor(_status),
+                            width: 3,
+                          ),
+                        ),
+                        child: Column(
+                          children: [
+                            Text(
+                              'Severity Status',
+                              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              _status!,
+                              style: Theme.of(context).textTheme.displayLarge?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                    color: _getStatusColor(_status),
+                                    letterSpacing: 1.2,
+                                  ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 32),
 
                     // Analyze Again Button
                     SizedBox(
                       width: double.infinity,
-                      height: 48,
+                      height: 50,
                       child: OutlinedButton.icon(
                         onPressed: _analyzeImage,
-                        icon: const Icon(Icons.refresh),
-                        label: const Text('Analyze Again'),
+                        icon: const Icon(Icons.refresh, size: 20),
+                        label: const Text(
+                          'Analyze Again',
+                          style: TextStyle(fontSize: 16),
+                        ),
                         style: OutlinedButton.styleFrom(
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),

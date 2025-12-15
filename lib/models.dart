@@ -26,20 +26,43 @@ class Prediction {
   String toString() => 'Prediction(label: $label, score: $score)';
 }
 
-/// Severity assessment result
-class SeverityResult {
-  final String severityStatus; // 'LOW', 'MEDIUM', or 'HIGH'
-  final double severityConfidence; // 0.0 to 1.0
-  final List<Prediction> incidentPredictions; // Original predictions for reference
+/// Disaster type detection result (based on Incidents1M categories)
+class DisasterTypeResult {
+  final String disasterType; // e.g., 'fire', 'flood', 'earthquake', 'tornado'
+  final double typeConfidence; // 0.0 to 1.0
+  final List<Prediction> typePredictions; // All detected disaster types
 
-  SeverityResult({
-    required this.severityStatus,
-    required this.severityConfidence,
-    required this.incidentPredictions,
+  DisasterTypeResult({
+    required this.disasterType,
+    required this.typeConfidence,
+    required this.typePredictions,
   });
 
   @override
   String toString() =>
-      'SeverityResult(status: $severityStatus, confidence: $severityConfidence)';
+      'DisasterTypeResult(type: $disasterType, confidence: $typeConfidence)';
+}
+
+/// Severity assessment result (aware of disaster type)
+class SeverityResult {
+  final String severityStatus; // 'NONE', 'LOW', 'MEDIUM', or 'HIGH'
+  final double severityConfidence; // 0.0 to 1.0
+  final String disasterType; // Detected disaster type ('none' if no disaster)
+  final double typeConfidence; // Confidence in disaster type
+  final List<Prediction> incidentPredictions; // Original predictions for reference
+  final bool isDisaster; // True if this is a valid disaster, false if normal photo
+
+  SeverityResult({
+    required this.severityStatus,
+    required this.severityConfidence,
+    required this.disasterType,
+    required this.typeConfidence,
+    required this.incidentPredictions,
+    this.isDisaster = true, // Default to true for backward compatibility
+  });
+
+  @override
+  String toString() =>
+      'SeverityResult(type: $disasterType, status: $severityStatus, confidence: $severityConfidence, isDisaster: $isDisaster)';
 }
 
